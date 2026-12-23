@@ -163,15 +163,13 @@ describe("PresetEditor", () => {
     const fixture = await render("preset-1");
 
     expect(
-      fixture.nativeElement.querySelector<HTMLInputElement>(
-        "#preset-name input",
-      )?.value,
+      fixture.nativeElement.querySelector<HTMLInputElement>("input#preset-name")
+        ?.value,
     ).toBe("Hero");
     // The slug cannot be changed once a preset exists.
     expect(
-      fixture.nativeElement.querySelector<HTMLInputElement>(
-        "#preset-slug input",
-      )?.disabled,
+      fixture.nativeElement.querySelector<HTMLInputElement>("input#preset-slug")
+        ?.disabled,
     ).toBe(true);
   });
 
@@ -190,9 +188,8 @@ describe("PresetEditor", () => {
     const fixture = await render("sys-1");
 
     expect(
-      fixture.nativeElement.querySelector<HTMLInputElement>(
-        "#preset-name input",
-      )?.disabled,
+      fixture.nativeElement.querySelector<HTMLInputElement>("input#preset-name")
+        ?.disabled,
     ).toBe(true);
     expect(
       fixture.nativeElement.querySelector('[data-testid="preset-save"]'),

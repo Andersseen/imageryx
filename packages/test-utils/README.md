@@ -5,7 +5,7 @@ Shared testing helpers for Imageryx apps and packages.
 ## Phase 2 status
 
 Main export (`@imageryx/test-utils`, Workers-safe — imported by
-Worker tests running under `@cloudflare/vitest-pool-workers`):
+Worker tests running under `@cloudflare/vitest-plugin`):
 
 - `isValidHealthCheckResponse` — the Phase 1 health-response type guard.
 - Domain fixture builders: `createProjectFixture`, `createFolderFixture`,
