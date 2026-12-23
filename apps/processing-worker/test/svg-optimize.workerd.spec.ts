@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
  * default entry point (which unconditionally imports `fs/promises`/`os`/
  * `path` for its Node CLI config-loading path and cannot resolve in
  * workerd). This spec runs inside the real workerd runtime via
- * `@cloudflare/vitest-pool-workers` — not plain Node — so it's the one
+ * `@cloudflare/vitest-plugin` — not plain Node — so it's the one
  * place in the repo that actually proves the import works in the
  * environment `generate-variant.ts` runs in, not just in image-core's own
  * Node-environment unit tests.

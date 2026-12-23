@@ -5,7 +5,7 @@
  * from `@imageryx/database/testing`) and a temporary storage directory
  * for `LocalStorageProvider` tests. Import this subpath from plain-Node
  * `vitest` suites (database, providers) — never from a Worker test running
- * under `@cloudflare/vitest-pool-workers`, which executes inside workerd
+ * under `@cloudflare/vitest-plugin`, which executes inside workerd
  * and has no Node built-ins.
  */
 export * from "@imageryx/database/testing";

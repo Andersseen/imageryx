@@ -98,7 +98,7 @@ limitations from this phase.
   [Quartz Headless](https://quartz-headless.pages.dev),
   [Angular Movement](https://github.com/Andersseen/angular-movement),
   [Lumen Icons](https://lumen-icons.dev)
-- **Testing:** Vitest (+ `@cloudflare/vitest-pool-workers` for Workers)
+- **Testing:** Vitest (+ `@cloudflare/vitest-plugin` for Workers)
 - **Language:** TypeScript, strict mode, everywhere
 
 ## Monorepo structure
@@ -161,7 +161,7 @@ pnpm lint             # ESLint across the workspace
 pnpm typecheck        # TypeScript project-reference typecheck across the workspace
 pnpm test             # Vitest (Node + Workers pools) across every app/package that has tests
 pnpm test:unit        # Just the plain Vitest packages — excludes the three Workers pools
-pnpm test:workers     # Just the @cloudflare/vitest-pool-workers suites (api/delivery/processing-worker)
+pnpm test:workers     # Just the @cloudflare/vitest-plugin suites (api/delivery/processing-worker)
 pnpm test:integration # The plain-Node backend integration test (real D1 + R2, no mocks)
 pnpm test:e2e         # Playwright: a real browser against a real api-worker, D1 and R2
 pnpm test:a11y        # Playwright + axe-core: an accessibility smoke scan of 5 representative pages
@@ -202,7 +202,7 @@ Chaining `check:full` with `&&` at the `pnpm` level (rather than
 locally. In CI this isn't an issue — `e2e` and `a11y` are separate GitHub
 Actions jobs on separate runners/filesystems (see `.github/workflows/ci.yml`).
 `test:integration` spins up its own ephemeral Miniflare D1/R2 pair (slower,
-and intentionally isolated from the workerd-based `vitest-pool-workers`
+and intentionally isolated from the workerd-based `vitest-plugin`
 suites that make up `pnpm test`; see context.md's "Backend integration
 test" note for why).
 

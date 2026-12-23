@@ -49,8 +49,8 @@ test.describe("Asset workspace, presets and processing flow", () => {
       .getByTestId("preset-name-input")
       .locator("input")
       .fill("E2E Thumbnail");
-    await page.locator("#resize-width").locator("input").fill("100");
-    await page.locator("#resize-height").locator("input").fill("100");
+    await page.locator("input#resize-width").fill("100");
+    await page.locator("input#resize-height").fill("100");
     await page.getByTestId("preset-save").click();
     await expect(page).toHaveURL(/\/presets\/[^/]+$/);
     await expect(
