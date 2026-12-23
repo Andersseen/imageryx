@@ -1,7 +1,8 @@
+import type { TransformationProviderName } from "@imageryx/contracts";
 import { ProviderUnavailableError } from "@imageryx/image-core";
 import {
   createStorageProvider as createStorageProviderBase,
-  createTransformationProvider,
+  createTransformationProvider as createTransformationProviderBase,
   type CreateProviderRegistryOptions,
   type CreateStorageProviderOptions,
   type CreateTransformationProviderOptions,
@@ -9,6 +10,8 @@ import {
 } from "../registry/provider-registry";
 import { LocalStorageProvider } from "../storage/local-storage.provider";
 import type { StorageProvider } from "../storage/storage-provider";
+import type { TransformationProvider } from "../transformations/transformation-provider";
+import { SharpTransformationProvider } from "./sharp-transformation.provider";
 
 /** Node-only superset of the Workers-safe registry: adds the `'local'` (filesystem) storage case. */
 export function createStorageProvider(
@@ -25,6 +28,15 @@ export function createStorageProvider(
     });
   }
   return createStorageProviderBase(options);
+}
+
+/** Node-only superset of the Workers-safe factory: adds `'sharp'`. */
+export function createTransformationProvider(
+  name: TransformationProviderName,
+  options?: CreateTransformationProviderOptions,
+): TransformationProvider {
+  if (name === "sharp") return new SharpTransformationProvider();
+  return createTransformationProviderBase(name, options);
 }
 
 export function createProviderRegistry(

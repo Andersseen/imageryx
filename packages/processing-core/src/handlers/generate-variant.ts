@@ -25,10 +25,7 @@ import {
   computeSha256Checksum,
   renderSimulatedVariantSvg,
 } from "@imageryx/image-core";
-import {
-  createTransformationProvider,
-  readStorageBodyToBytes,
-} from "@imageryx/providers";
+import { readStorageBodyToBytes } from "@imageryx/providers";
 import type { ProcessingDeps } from "../deps";
 import { DeletedAssetError, MissingResourceError } from "../errors";
 
@@ -45,7 +42,8 @@ function extensionFromMimeType(mimeType: string): SupportedImageExtension {
  * Generates a variant for an asset. `cloudinary` uploads the source bytes to
  * Cloudinary, applies the mapped transformation, fetches the resulting
  * bytes, and persists them in Imageryx/R2; `cloudflare` does the same
- * through the real Workers Images Binding (`env.IMAGES`); `builtin` runs
+ * through the real Workers Images Binding (`env.IMAGES`); `sharp` does it
+ * in-process on a self-hosted Node runtime; `builtin` runs
  * real, local, deterministic SVG optimization (no network) for
  * `outputFormat: "svg"` presets. Only the mock placeholder provider's
  * fabricated `simulated: true` result takes the separate branch below that
@@ -93,20 +91,17 @@ export async function handleGenerateVariant(
     metadata: { variantId: variant.id, presetId: preset.id },
   });
 
-  const sourceObject = await deps.storage.get(asset.storageKey);
-  if (!sourceObject) {
-    throw new MissingResourceError(
-      `original bytes for asset "${asset.id}" were not found in storage`,
-    );
-  }
-  const sourceBytes = await readStorageBodyToBytes(sourceObject.body);
-
-  const provider = createTransformationProvider(variant.provider, {
-    cloudinary: deps.cloudinary,
-    images: deps.images,
-  });
-
   try {
+    const sourceObject = await deps.storage.get(asset.storageKey);
+    if (!sourceObject) {
+      throw new MissingResourceError(
+        `original bytes for asset "${asset.id}" were not found in storage`,
+      );
+    }
+    const sourceBytes = await readStorageBodyToBytes(sourceObject.body);
+
+    const provider = deps.createTransformationProvider(variant.provider);
+
     const transformed = await provider.transform({
       assetId: asset.id,
       assetSlug: asset.slug,

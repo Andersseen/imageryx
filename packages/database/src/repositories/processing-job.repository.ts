@@ -155,6 +155,63 @@ export class ProcessingJobRepository {
     return results.map(mapRow);
   }
 
+  /**
+   * Atomically moves a waiting job to `processing` and counts the attempt,
+   * returning the claimed row, or `null` if the job is not waiting (another
+   * delivery of the same message got there first, or it was cancelled). One
+   * conditional UPDATE rather than read-then-write: brokers deliver at least
+   * once, and two concurrent deliveries must not both run the job. `failed`
+   * is claimable because a redelivery of a failed job is its retry.
+   */
+  async claim(id: string, startedAt: string): Promise<ProcessingJob | null> {
+    const { changes } = await this.db.execute(
+      "UPDATE processing_jobs SET status = 'processing', attempts = attempts + 1, started_at = ? WHERE id = ? AND status IN ('queued', 'failed')",
+      [startedAt, id],
+    );
+    return changes === 1 ? this.findById(id) : null;
+  }
+
+  /** Jobs marked `processing` whose attempt began before `startedBefore` — used to find work whose process died. */
+  async listProcessingStartedBefore(
+    startedBefore: string,
+    limit = 1000,
+  ): Promise<ProcessingJob[]> {
+    const results = await this.db.query<ProcessingJobRow>(
+      "SELECT * FROM processing_jobs WHERE status = 'processing' AND started_at < ? ORDER BY started_at ASC LIMIT ?",
+      [startedBefore, limit],
+    );
+    return results.map(mapRow);
+  }
+
+  /**
+   * Takes an interrupted job out of `processing`. Matches on `attempts` too,
+   * so a job that finished or was claimed again since it was listed is left
+   * alone (returns `false`). Going straight back to `queued` collapses the
+   * legal `processing -> failed -> queued` path into one statement, so a
+   * crash during recovery cannot leave the job half way.
+   */
+  async releaseInterrupted(
+    job: Pick<ProcessingJob, "id" | "attempts">,
+    release: {
+      nextStatus: "queued" | "failed";
+      errorCode: string;
+      errorMessage: string;
+    },
+  ): Promise<boolean> {
+    const { changes } = await this.db.execute(
+      "UPDATE processing_jobs SET status = ?, error_code = ?, error_message = ?, failed_at = ? WHERE id = ? AND status = 'processing' AND attempts = ?",
+      [
+        release.nextStatus,
+        release.errorCode,
+        release.errorMessage,
+        nowIso(),
+        job.id,
+        job.attempts,
+      ],
+    );
+    return changes === 1;
+  }
+
   async countByStatus(): Promise<Map<string, number>> {
     const results = await this.db.query<{ status: string; count: number }>(
       "SELECT status, COUNT(*) as count FROM processing_jobs GROUP BY status",

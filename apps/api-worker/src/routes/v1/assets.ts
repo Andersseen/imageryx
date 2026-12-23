@@ -12,7 +12,6 @@ import {
   type ProcessingStatus,
   type SupportedImageExtension,
   type SupportedImageMimeType,
-  type TransformationProviderName,
 } from "@imageryx/contracts";
 import {
   AssetActivityRepository,
@@ -32,9 +31,8 @@ import {
 } from "@imageryx/image-core";
 import { Hono } from "hono";
 import { z } from "zod";
-import { dispatchProcessingJob } from "../../lib/dispatch-processing";
-import { getMaxUploadSizeBytes, getStorageProvider } from "../../lib/env";
 import {
+  ApiHttpError,
   ConflictError,
   NotFoundError,
   ValidationHttpError,
@@ -45,10 +43,7 @@ import type { AppVariables } from "../../lib/app-variables";
 import { requestVariant } from "../../services/generate-variant.service";
 import { uploadAsset } from "../../services/upload-asset.service";
 
-export const assetsRoute = new Hono<{
-  Bindings: Env;
-  Variables: AppVariables;
-}>();
+export const assetsRoute = new Hono<{ Variables: AppVariables }>();
 
 const SUPPORTED_MIME_TYPES = new Set<string>([
   "image/jpeg",
@@ -146,7 +141,7 @@ function numberOrUndefined(value: string | undefined): number | undefined {
 // ---------------------------------------------------------------------------
 
 assetsRoute.post("/upload", async (c) => {
-  const maxUploadSizeBytes = getMaxUploadSizeBytes(c.env);
+  const maxUploadSizeBytes = c.get("runtime").maxUploadSizeBytes;
   const contentLength = Number(c.req.header("content-length") ?? "0");
   if (contentLength > 0 && contentLength > maxUploadSizeBytes * 1.5) {
     // *1.5 accounts for multipart boundary/header overhead around the file part — an early,
@@ -194,7 +189,7 @@ assetsRoute.post("/upload", async (c) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
 
   const result = await uploadAsset(
-    { db: c.get("db"), storage: getStorageProvider(c.env), maxUploadSizeBytes },
+    { db: c.get("db"), storage: c.get("runtime").storage, maxUploadSizeBytes },
     {
       projectId,
       folderId,
@@ -210,11 +205,9 @@ assetsRoute.post("/upload", async (c) => {
     },
   );
 
-  const dispatch = await dispatchProcessingJob(
-    c.env,
-    c.executionCtx.waitUntil.bind(c.executionCtx),
-    result.processingJobId,
-  );
+  const dispatch = await c
+    .get("runtime")
+    .dispatchProcessingJob(result.processingJobId);
 
   return c.json(
     {
@@ -330,17 +323,25 @@ assetsRoute.get("/:assetId", async (c) => {
     variants,
     processingJobs: jobs,
     activity,
-    delivery: buildDeliveryInfo(c.env, project?.slug ?? "", asset),
+    delivery: buildDeliveryInfo(
+      c.get("runtime").deliveryUrl,
+      project?.slug ?? "",
+      asset,
+    ),
     duplicateCandidates: duplicates
       .filter((duplicate) => duplicate.id !== asset.id)
       .map((duplicate) => ({ assetId: duplicate.id, path: duplicate.path })),
   });
 });
 
-function buildDeliveryInfo(env: Env, projectSlug: string, asset: ImageAsset) {
+function buildDeliveryInfo(
+  deliveryUrl: string,
+  projectSlug: string,
+  asset: ImageAsset,
+) {
   if (!projectSlug) return null;
   return {
-    originalUrl: buildDeliveryUrl(env.DELIVERY_URL, projectSlug, asset.path),
+    originalUrl: buildDeliveryUrl(deliveryUrl, projectSlug, asset.path),
     originalPath: buildDeliveryPath(projectSlug, asset.path),
   };
 }
@@ -545,14 +546,18 @@ assetsRoute.get("/:assetId/delivery", async (c) => {
 
   return c.json({
     visibility: asset.visibility,
-    originalUrl: buildDeliveryUrl(c.env.DELIVERY_URL, project.slug, asset.path),
+    originalUrl: buildDeliveryUrl(
+      c.get("runtime").deliveryUrl,
+      project.slug,
+      asset.path,
+    ),
     presets: presets.map((preset) => ({
       id: preset.id,
       slug: preset.slug,
       name: preset.name,
       ready: readyPresetIds.has(preset.id),
       url: buildDeliveryUrl(
-        c.env.DELIVERY_URL,
+        c.get("runtime").deliveryUrl,
         project.slug,
         asset.path,
         preset.slug,
@@ -567,6 +572,14 @@ assetsRoute.get("/:assetId/delivery", async (c) => {
 
 assetsRoute.post("/:assetId/download-url", async (c) => {
   const assetId = param(c, "assetId");
+  const { downloadSigningSecret } = c.get("runtime");
+  if (downloadSigningSecret === null) {
+    throw new ApiHttpError(
+      501,
+      "signed_downloads_unavailable",
+      "Signed downloads are not available on this deployment.",
+    );
+  }
   const body = createDownloadUrlInputSchema.parse({
     ...(await c.req.json().catch(() => ({}))),
     id: assetId,
@@ -606,7 +619,7 @@ assetsRoute.post("/:assetId/download-url", async (c) => {
       exp: expiresAt,
       nonce: crypto.randomUUID(),
     },
-    c.env.DOWNLOAD_SIGNING_SECRET,
+    downloadSigningSecret,
   );
 
   await new AssetActivityRepository(c.get("db")).record({
@@ -617,7 +630,7 @@ assetsRoute.post("/:assetId/download-url", async (c) => {
   });
 
   return c.json({
-    url: `${c.env.DELIVERY_URL.replace(/\/+$/, "")}/download/${token}`,
+    url: `${c.get("runtime").deliveryUrl.replace(/\/+$/, "")}/download/${token}`,
     expiresAt: new Date(expiresAt * 1000).toISOString(),
     variant: body.variant,
   });
@@ -642,16 +655,12 @@ assetsRoute.post("/:assetId/variants", async (c) => {
     presetId: body.presetId,
     persist: body.persist,
     preferredProvider: body.preferredProvider,
-    configuredProvider: c.env
-      .TRANSFORMATION_PROVIDER as TransformationProviderName,
+    configuredProvider: c.get("runtime").transformationProvider,
+    capabilities: c.get("runtime").transformationCapabilities,
   });
 
   if (outcome.status === "created") {
-    await dispatchProcessingJob(
-      c.env,
-      c.executionCtx.waitUntil.bind(c.executionCtx),
-      outcome.processingJobId,
-    );
+    await c.get("runtime").dispatchProcessingJob(outcome.processingJobId);
     await new AssetActivityRepository(c.get("db")).record({
       assetId,
       projectId: asset.projectId,

@@ -55,6 +55,12 @@ describe("createTransformationProvider", () => {
 });
 
 describe("createStorageProvider (Workers-safe)", () => {
+  it('throws for "sharp" — it is Node-only, not available here', () => {
+    expect(() => createTransformationProvider("sharp")).toThrow(
+      /@imageryx\/providers\/node/,
+    );
+  });
+
   it('throws for "local" — local storage is Node-only tooling, not available here', () => {
     const config = parseProviderConfig({
       STORAGE_PROVIDER: "local",

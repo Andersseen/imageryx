@@ -155,8 +155,8 @@ jobs:
       - name: Install dependencies (frozen lockfile)
         run: pnpm install --frozen-lockfile
 
-      # No external services: no Cloudflare/AWS/Cloudinary credentials, no Docker — proves the
-      # backend runs on plain Node + a local SQLite file, which is the entire point of this job.
+      # No Cloudflare/AWS/Cloudinary credentials anywhere in this job, and no Docker until its last
+      # step: everything else runs on plain Node + a local SQLite file.
       - name: Build the Node runtime
         run: pnpm build:self-hosted
 
@@ -175,6 +175,21 @@ jobs:
       # Boots the real Node runtime over real HTTP and drives it — no database mocks.
       - name: Node runtime integration test
         run: pnpm test:self-hosted
+
+      # Only this step needs more than Node. The Encore SDK's npm package does not contain its
+      # native runtime; the CLI of the same version supplies it (keep the two versions equal).
+      # No Encore account or credentials are involved.
+      - name: Install the Encore CLI
+        run: |
+          curl -fsSL https://encore.dev/install.sh -o "$RUNNER_TEMP/install-encore.sh"
+          bash "$RUNNER_TEMP/install-encore.sh" 2.0.6
+          "$HOME/.encore/bin/encore" telemetry disable
+          echo "$HOME/.encore/bin" >> "$GITHUB_PATH"
+
+      # The real process, Encore Pub/Sub and nsqd (Docker): success, failure, duplicates,
+      # redelivery, kill -9 recovery and broker outage. The redelivery test alone takes 90 seconds.
+      - name: Processing end-to-end test (Encore Pub/Sub + NSQ)
+        run: pnpm test:self-hosted:e2e
 
   # ---------------------------------------------------------------------------
   # Deploy — runs only for a push to main, which is what a PR merge produces.

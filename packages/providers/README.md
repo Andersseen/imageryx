@@ -11,7 +11,7 @@ Depends only on `@imageryx/contracts` and `@imageryx/image-core`.
   (`<key>.meta.json` sidecar for metadata, traversal-safe, atomic-ish
   writes). **Node-only** — behind the `@imageryx/providers/node` subpath,
   never the main barrel, since it uses `node:fs` and cannot run in
-  workerd. Local dev tooling/tests only — never constructed by a Worker.
+  workerd. Used by `apps/self-hosted` and tests — never by a Worker.
 - `storage/r2-storage.provider.ts` — **real and in production use**: all
   three Workers construct this against their `ASSET_STORAGE` R2 binding
   (Miniflare-simulated locally, a real bucket once deployed — see
@@ -34,6 +34,10 @@ Depends only on `@imageryx/contracts` and `@imageryx/image-core`.
   standard resizing API cannot express. Completing real network calls for
   either is out of Phase 5's scope (a major feature, not a hardening
   change) — see the root `ROADMAP.md`.
+- `node/sharp-transformation.provider.ts` — real in-process raster
+  transforms for the self-hosted runtime: `resize` (every fit and
+  position) and WebP output, nothing else yet. **Node-only**, behind
+  `@imageryx/providers/node`: Sharp is a native module.
 - `config/provider-config.schema.ts` — Zod-validated env config, fails
   fast on an invalid/incomplete provider combination.
 - `registry/provider-registry.ts` — selects an implementation from

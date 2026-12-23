@@ -1,0 +1,35 @@
+{
+  "name": "@imageryx/processing-core",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Runtime-independent processing pipeline for Imageryx: job execution, handlers, error classification, message contract, dispatch boundary, and recovery. Used by the Cloudflare Queue consumer and the self-hosted Encore Pub/Sub consumer.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@imageryx/contracts": "workspace:*",
+    "@imageryx/database": "workspace:*",
+    "@imageryx/image-core": "workspace:*",
+    "@imageryx/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@imageryx/eslint-config": "workspace:*",
+    "@imageryx/typescript-config": "workspace:*",
+    "@types/node": "^22.9.4",
+    "@vitest/coverage-v8": "^4.1.10",
+    "sharp": "^0.35.2",
+    "typescript": "^5.9.2",
+    "vitest": "^4.1.10"
+  }
+}

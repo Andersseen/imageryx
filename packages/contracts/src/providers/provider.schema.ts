@@ -11,12 +11,17 @@ export type StorageProviderName = z.infer<typeof storageProviderNameSchema>;
  * Workers, performing real, deterministic, no-network domain logic (SVG
  * optimization today) rather than delegating to Cloudflare Images or
  * Cloudinary.
+ *
+ * `"sharp"` is the self-hosted Node runtime's raster provider. It never
+ * exists on Cloudflare: it is a native module, not registered by any Worker,
+ * and D1's `variants.provider` constraint does not accept it.
  */
 export const transformationProviderNameSchema = z.enum([
   "mock",
   "cloudflare",
   "cloudinary",
   "builtin",
+  "sharp",
 ]);
 export type TransformationProviderName = z.infer<
   typeof transformationProviderNameSchema

@@ -1,14 +1,8 @@
-import { runJobUntilSettled } from "@imageryx/processing-worker/jobs";
+import { runJobUntilSettled } from "@imageryx/processing-core";
 import { buildProcessingDeps } from "@imageryx/processing-worker/jobs/deps";
+import { dispatchToBroker } from "./dispatch-to-broker";
 import { isInlineLocalProcessing } from "./env";
-
-export type DispatchMode = "queue" | "inline-local";
-
-export interface DispatchResult {
-  mode: DispatchMode;
-  /** `false` only for `mode: "queue"` — publishing failed, but the job row was already persisted as `queued` and remains retryable via `POST /v1/processing-jobs/:jobId/retry`. */
-  dispatched: boolean;
-}
+import type { DispatchResult } from "./runtime";
 
 /**
  * Publishes a job for asynchronous processing. `queue` mode awaits a
@@ -42,17 +36,12 @@ export async function dispatchProcessingJob(
     return { mode: "inline-local", dispatched: true };
   }
 
-  try {
-    await env.PROCESSING_QUEUE.send({ jobId });
-    return { mode: "queue", dispatched: true };
-  } catch (error) {
-    console.error(
-      JSON.stringify({
-        event: "processing.queue_publish_failed",
-        jobId,
-        error: error instanceof Error ? error.message : "unknown error",
-      }),
-    );
-    return { mode: "queue", dispatched: false };
-  }
+  return dispatchToBroker(
+    {
+      dispatch: async (id) => {
+        await env.PROCESSING_QUEUE.send({ jobId: id });
+      },
+    },
+    jobId,
+  );
 }

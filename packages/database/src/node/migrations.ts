@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { readMigrationFiles } from "./migration-files";
+import { readSelfHostedMigrationFiles } from "./migration-files";
 
 const MIGRATIONS_TABLE = "_imageryx_migrations";
 
@@ -52,7 +52,7 @@ export async function getSelfHostedMigrationStatus(
     const appliedByName = new Map(
       appliedRows.map((row) => [row.name, row.applied_at]),
     );
-    return readMigrationFiles().map((file) => ({
+    return readSelfHostedMigrationFiles().map((file) => ({
       name: file.name,
       applied: appliedByName.has(file.name),
       appliedAt: appliedByName.get(file.name) ?? null,
@@ -80,7 +80,7 @@ export async function runSelfHostedMigrations(
     const appliedNames = new Set(appliedRows.map((row) => row.name));
 
     const applied: string[] = [];
-    for (const file of readMigrationFiles()) {
+    for (const file of readSelfHostedMigrationFiles()) {
       if (appliedNames.has(file.name)) continue;
 
       db.exec("BEGIN");

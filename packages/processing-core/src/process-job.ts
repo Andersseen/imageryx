@@ -1,13 +1,23 @@
 import type { ProcessingJob, ProcessingJobResult } from "@imageryx/contracts";
-import { AssetActivityRepository, AssetRepository, ProcessingJobRepository } from "@imageryx/database";
-import { assertValidProcessingJobTransition } from "@imageryx/image-core";
+import {
+  AssetActivityRepository,
+  AssetRepository,
+  ProcessingJobRepository,
+} from "@imageryx/database";
 import type { ProcessingDeps } from "./deps";
 import { classifyProcessingError, UnsupportedJobTypeError } from "./errors";
 import { handleGenerateVariant } from "./handlers/generate-variant";
 import { handleInspectMetadata } from "./handlers/inspect-metadata";
 
 export type ProcessOutcome =
-  | { outcome: "skipped"; reason: "not-found" | "already-completed" | "already-processing" }
+  | {
+      outcome: "skipped";
+      reason:
+        | "not-found"
+        | "already-completed"
+        | "already-processing"
+        | "cancelled";
+    }
   | { outcome: "completed" }
   | { outcome: "failed"; retryable: boolean; code: string };
 
@@ -37,19 +47,17 @@ async function dispatch(
 
 /**
  * Loads one job by ID and runs it to completion or failure — the single
- * entry point shared by the real Queue consumer (`queue/consumer.ts`),
- * `api-worker`'s `PROCESSING_MODE=inline-local` fallback, and the backend
- * integration test, so all three ever have exactly one implementation of
- * "what happens when a processing job runs" (see context.md's "Local
- * Queue development" note — this is what "no duplicated backend flow"
- * means concretely).
+ * entry point shared by the Cloudflare Queue consumer, the self-hosted
+ * Encore Pub/Sub consumer, `api-worker`'s `PROCESSING_MODE=inline-local`
+ * fallback, and the backend integration test, so all of them have exactly
+ * one implementation of "what happens when a processing job runs".
  *
- * A job already `completed` or `processing` is skipped, not re-run — this
- * is what makes duplicate Queue delivery and manual retry safe. A job
- * found `failed` is treated as a redelivery/retry request and explicitly
- * walked back through `failed -> queued -> processing` before running
- * again (both are legal transitions on their own; see
- * `PROCESSING_JOB_STATUS_TRANSITIONS`).
+ * A job already `completed`, `processing` or `cancelled` is skipped, not
+ * re-run. The step into `processing` is a single conditional UPDATE
+ * (`ProcessingJobRepository.claim`), so of any number of concurrent
+ * deliveries of the same job exactly one does the work — this is what makes
+ * duplicate delivery and manual retry safe. A job found `failed` is treated
+ * as a redelivery/retry request and claimed again.
  */
 export async function processJob(
   deps: ProcessingDeps,
@@ -70,21 +78,18 @@ export async function processJob(
     return { outcome: "skipped", reason: "already-processing" };
   }
 
-  if (job.status === "failed") {
-    assertValidProcessingJobTransition("failed", "queued");
-    await jobs.update(job.id, { status: "queued" });
+  if (job.status === "cancelled") {
+    return { outcome: "skipped", reason: "cancelled" };
   }
 
-  assertValidProcessingJobTransition("queued", "processing");
-  const attempts = job.attempts + 1;
-  await jobs.update(job.id, {
-    status: "processing",
-    attempts,
-    startedAt: nowIso(),
-  });
+  const claimed = await jobs.claim(job.id, nowIso());
+  if (!claimed) {
+    return { outcome: "skipped", reason: "already-processing" };
+  }
+  const attempts = claimed.attempts;
 
   try {
-    const result = await dispatch(deps, { ...job, attempts, status: "processing" });
+    const result = await dispatch(deps, claimed);
     await jobs.update(job.id, {
       status: "completed",
       result,

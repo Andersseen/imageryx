@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@imageryx/database": "workspace:*",
-    "@imageryx/processing-worker": "workspace:*",
+    "@imageryx/processing-core": "workspace:*",
     "@imageryx/providers": "workspace:*",
     "miniflare": "^4.20260722.1"
   },

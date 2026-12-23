@@ -1,0 +1,6 @@
+{
+  "name": "imageryx",
+  "lang": "typescript",
+  "entry": "src/index.ts",
+  "dev": { "cmd": ["node", "--import", "tsx", "src/index.ts"] }
+}

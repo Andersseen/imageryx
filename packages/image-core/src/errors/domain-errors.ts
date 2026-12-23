@@ -21,6 +21,11 @@ export class UnsupportedImageFormatError extends ImageryxDomainError {
   readonly code = "unsupported_image_format";
 }
 
+/** The stored bytes are not a decodable image, whatever their declared type says. */
+export class InvalidImageContentError extends ImageryxDomainError {
+  readonly code = "invalid_image_content";
+}
+
 export class InvalidPresetError extends ImageryxDomainError {
   readonly code = "invalid_preset";
 }

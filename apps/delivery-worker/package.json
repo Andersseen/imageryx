@@ -10,6 +10,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./portable": {
+      "types": "./src/portable.ts",
+      "default": "./src/portable.ts"
+    },
     "./resolve-delivery": {
       "types": "./src/lib/resolve-delivery.ts",
       "default": "./src/lib/resolve-delivery.ts"

@@ -10,10 +10,6 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./jobs": {
-      "types": "./src/jobs/process-job.ts",
-      "default": "./src/jobs/process-job.ts"
-    },
     "./jobs/deps": {
       "types": "./src/lib/env.ts",
       "default": "./src/lib/env.ts"
@@ -33,6 +29,7 @@
     "@imageryx/contracts": "workspace:*",
     "@imageryx/database": "workspace:*",
     "@imageryx/image-core": "workspace:*",
+    "@imageryx/processing-core": "workspace:*",
     "@imageryx/providers": "workspace:*",
     "hono": "^4.12.32"
   },

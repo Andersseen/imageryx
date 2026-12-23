@@ -2,10 +2,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MIGRATIONS_DIR = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "../../migrations",
-);
+const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const MIGRATIONS_DIR = join(PACKAGE_ROOT, "migrations");
+const SELF_HOSTED_MIGRATIONS_DIR = join(PACKAGE_ROOT, "migrations-self-hosted");
 
 export interface MigrationFile {
   name: string;
@@ -20,11 +19,31 @@ export interface MigrationFile {
  * migrations exactly one way.
  */
 export function readMigrationFiles(): MigrationFile[] {
-  return readdirSync(MIGRATIONS_DIR)
+  return readDirectory(MIGRATIONS_DIR);
+}
+
+/**
+ * The shared migrations followed by the ones only a self-hosted SQLite
+ * database gets. The latter live outside `migrations/` because CI applies
+ * everything in there to the production D1 database; they are recorded with
+ * a `self-hosted/` prefix so the two numberings cannot collide.
+ */
+export function readSelfHostedMigrationFiles(): MigrationFile[] {
+  return [
+    ...readMigrationFiles(),
+    ...readDirectory(SELF_HOSTED_MIGRATIONS_DIR).map((file) => ({
+      ...file,
+      name: `self-hosted/${file.name}`,
+    })),
+  ];
+}
+
+function readDirectory(directory: string): MigrationFile[] {
+  return readdirSync(directory)
     .filter((file) => file.endsWith(".sql"))
     .sort()
     .map((file) => ({
       name: file,
-      sql: readFileSync(join(MIGRATIONS_DIR, file), "utf-8"),
+      sql: readFileSync(join(directory, file), "utf-8"),
     }));
 }

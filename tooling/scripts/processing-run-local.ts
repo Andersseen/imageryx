@@ -17,8 +17,11 @@ import {
   readApiWorkerD1Config,
   readApiWorkerR2Config,
 } from "@imageryx/database/testing";
-import { processJob } from "@imageryx/processing-worker/jobs";
-import { R2StorageProvider } from "@imageryx/providers";
+import { processJob } from "@imageryx/processing-core";
+import {
+  createTransformationProvider,
+  R2StorageProvider,
+} from "@imageryx/providers";
 import { Miniflare } from "miniflare";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -62,7 +65,7 @@ async function main(): Promise<void> {
     let failed = 0;
     for (const row of queued) {
       const outcome = await processJob(
-        { db, storage, maxAttempts: 3, cloudinary: null, images: null },
+        { db, storage, maxAttempts: 3, createTransformationProvider },
         row.id,
       );
       if (outcome.outcome === "completed") completed += 1;

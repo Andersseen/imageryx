@@ -8,11 +8,13 @@ import {
   VariantRepository,
 } from "@imageryx/database";
 import { buildOriginalStorageKey } from "@imageryx/image-core";
-import { R2StorageProvider } from "@imageryx/providers";
+import { processJob, type ProcessingDeps } from "@imageryx/processing-core";
+import {
+  createTransformationProvider,
+  R2StorageProvider,
+} from "@imageryx/providers";
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { ProcessingDeps } from "./deps";
-import { processJob } from "./process-job";
 
 const PNG_BYTES = (() => {
   const bytes = new Uint8Array(29);
@@ -44,8 +46,7 @@ describe("processJob", () => {
       db,
       storage,
       maxAttempts: 3,
-      cloudinary: null,
-      images: null,
+      createTransformationProvider,
     };
     projects = new ProjectRepository(db);
     assets = new AssetRepository(db);

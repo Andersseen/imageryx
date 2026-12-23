@@ -9,11 +9,12 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 
-const expectedApps = ['dashboard', 'web', 'api-worker', 'delivery-worker', 'processing-worker'];
+const expectedApps = ['dashboard', 'web', 'api-worker', 'delivery-worker', 'processing-worker', 'self-hosted'];
 const expectedPackages = [
   'contracts',
   'database',
   'image-core',
+  'processing-core',
   'providers',
   'sdk',
   'angular',

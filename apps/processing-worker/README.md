@@ -1,17 +1,17 @@
 # @imageryx/processing-worker
 
-Health endpoint and Cloudflare Queue consumer structure for future image
-transformation jobs.
+Cloudflare Queue consumer for image processing jobs, plus a health endpoint.
 
-## Phase 1 surface
+It is an adapter: it turns a Queue batch into calls to
+[`@imageryx/processing-core`](../../packages/processing-core), and the
+Worker's bindings into the storage, database and transformation providers
+that package needs. Job handling, retry decisions and idempotency live
+there, shared with [`apps/self-hosted`](../self-hosted).
 
-| Surface                                      | Description                                                            |
-| -------------------------------------------- | ---------------------------------------------------------------------- |
-| `GET /health`                                | Liveness check — service, status, environment, version, timestamp      |
-| Queue consumer (`imageryx-processing-queue`) | Acknowledges a typed `PlaceholderProcessingJob`; retries anything else |
-
-No image decoding, resizing, or encoding happens yet — see
-[ROADMAP.md](../../ROADMAP.md) and [`@imageryx/image-core`](../../packages/image-core).
+| Surface                                      | Description                                                                   |
+| -------------------------------------------- | ----------------------------------------------------------------------------- |
+| `GET /health`                                | Liveness check — service, status, environment, version, timestamp             |
+| Queue consumer (`imageryx-processing-queue`) | Runs the job a `{ jobId }` message refers to, then acknowledges or retries it |
 
 ## Local development
 

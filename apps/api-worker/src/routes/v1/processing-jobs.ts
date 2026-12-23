@@ -8,7 +8,6 @@ import {
 } from "@imageryx/database";
 import { Hono } from "hono";
 import type { AppVariables } from "../../lib/app-variables";
-import { dispatchProcessingJob } from "../../lib/dispatch-processing";
 import {
   ConflictError,
   NotFoundError,
@@ -17,10 +16,7 @@ import {
 import { buildPaginatedResponse } from "../../lib/pagination";
 import { param } from "../../lib/params";
 
-export const processingJobsRoute = new Hono<{
-  Bindings: Env;
-  Variables: AppVariables;
-}>();
+export const processingJobsRoute = new Hono<{ Variables: AppVariables }>();
 
 const SUPPORTED_TYPES = new Set<string>([
   "inspect-metadata",
@@ -98,11 +94,7 @@ processingJobsRoute.post("/:jobId/retry", async (c) => {
     failedAt: null,
   });
 
-  await dispatchProcessingJob(
-    c.env,
-    c.executionCtx.waitUntil.bind(c.executionCtx),
-    jobId,
-  );
+  await c.get("runtime").dispatchProcessingJob(jobId);
 
   if (job.assetId) {
     await new AssetActivityRepository(c.get("db")).record({

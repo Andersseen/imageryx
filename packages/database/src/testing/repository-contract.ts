@@ -319,5 +319,58 @@ export function describeRepositoryContract(
       expect(await folders.findById(folder.id)).toBeNull();
       expect(await new AssetRepository(db).findById(asset.id)).toBeNull();
     });
+
+    it("lets exactly one of several concurrent claims take a job", async () => {
+      const project = await insertTestProject(db);
+      const jobs = new ProcessingJobRepository(db);
+      const { id } = await jobs.create({
+        projectId: project.id,
+        type: "inspect-metadata",
+        input: { type: "inspect-metadata", assetId: crypto.randomUUID() },
+      });
+
+      const claims = await Promise.all(
+        Array.from({ length: 5 }, () => jobs.claim(id, "2026-01-01T00:00:00Z")),
+      );
+      const won = claims.filter((claim) => claim !== null);
+      expect(won).toHaveLength(1);
+      expect(won[0]).toMatchObject({ status: "processing", attempts: 1 });
+
+      await jobs.update(id, { status: "failed" });
+      expect((await jobs.claim(id, "2026-01-01T00:01:00Z"))?.attempts).toBe(2);
+      await jobs.update(id, { status: "completed" });
+      expect(await jobs.claim(id, "2026-01-01T00:02:00Z")).toBeNull();
+    });
+
+    it("releases an interrupted job, but not one that was claimed again since", async () => {
+      const project = await insertTestProject(db);
+      const jobs = new ProcessingJobRepository(db);
+      const { id } = await jobs.create({
+        projectId: project.id,
+        type: "inspect-metadata",
+        input: { type: "inspect-metadata", assetId: crypto.randomUUID() },
+      });
+      const release = {
+        nextStatus: "queued",
+        errorCode: "processing_interrupted",
+        errorMessage: "interrupted",
+      } as const;
+      await jobs.claim(id, "2026-01-01T00:00:00.000Z");
+
+      expect(
+        await jobs.listProcessingStartedBefore("2026-01-01T00:00:00.000Z"),
+      ).toEqual([]);
+      const [stale] = await jobs.listProcessingStartedBefore(
+        "2026-01-01T00:00:01.000Z",
+      );
+      expect(stale?.id).toBe(id);
+
+      expect(await jobs.releaseInterrupted(stale!, release)).toBe(true);
+      expect((await jobs.findById(id))?.status).toBe("queued");
+
+      await jobs.claim(id, "2026-01-01T00:02:00.000Z");
+      expect(await jobs.releaseInterrupted(stale!, release)).toBe(false);
+      expect((await jobs.findById(id))?.status).toBe("processing");
+    });
   });
 }

@@ -26,8 +26,7 @@ export interface CreateStorageProviderOptions {
   r2Bucket?: R2Bucket;
 }
 
-export interface CreateProviderRegistryOptions
-  extends CreateStorageProviderOptions {
+export interface CreateProviderRegistryOptions extends CreateStorageProviderOptions {
   config: ProviderConfig;
   /** Required only when the Cloudflare transformation provider is selected — a real Worker's `IMAGES` binding, injected by the caller. */
   images?: ImagesBinding | null;
@@ -92,6 +91,10 @@ export function createTransformationProvider(
       return createCloudinaryProvider(options);
     case "builtin":
       return new BuiltinTransformationProvider();
+    case "sharp":
+      throw new ProviderUnavailableError(
+        'the sharp provider is Node-only — import createTransformationProvider from "@imageryx/providers/node" instead',
+      );
   }
 }
 
