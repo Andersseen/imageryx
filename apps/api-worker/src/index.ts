@@ -1,6 +1,7 @@
 import { createD1DatabaseClient } from "@imageryx/database";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { createCloudflareRuntime } from "./lib/cloudflare-runtime";
 import type { AppVariables } from "./lib/app-variables";
 import { requireApiKey } from "./middleware/auth";
 import { errorHandler, notFoundHandler } from "./middleware/error-handler";
@@ -38,10 +39,15 @@ app.use(
 // Repositories are written against the runtime-independent `DatabaseClient`
 // interface, never `D1Database` directly — this is the one place the real
 // binding is wrapped, so every route below reads `c.get("db")` instead of
-// `c.env.DB`. `apps/self-hosted` reuses the same portable routes (see
-// `./portable.ts`) with a `SqliteDatabaseClient` set here instead.
+// `c.env.DB`. The same goes for storage, dispatch and settings, which routes
+// read from `c.get("runtime")`. `apps/self-hosted` reuses the same portable routes (see
+// `./portable.ts`) with its own `db` and `runtime` set here instead.
 app.use("*", async (c, next) => {
   c.set("db", createD1DatabaseClient(c.env.DB));
+  c.set(
+    "runtime",
+    createCloudflareRuntime(c.env, () => c.executionCtx),
+  );
   await next();
 });
 

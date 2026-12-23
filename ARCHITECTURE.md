@@ -17,9 +17,9 @@ apps/
   api-worker/          Cloudflare Worker (Hono) — public API entry point
   delivery-worker/      Cloudflare Worker (Hono) — asset delivery edge
   processing-worker/    Cloudflare Worker — transformation job runner
-  self-hosted/          Node (Hono + @hono/node-server) — minimal self-host
-                        runtime proof, SQLite-backed (see "Future
-                        self-hosted model" below)
+  self-hosted/          Node (Hono + Encore Cloud SDK) — the same routes and
+                        processing on SQLite, local disk, Sharp and Encore
+                        Pub/Sub (see "Self-hosted processing" below)
 ```
 
 ### dashboard
@@ -117,7 +117,8 @@ asset/variant this system produced.
 `api-worker` and `delivery-worker` stay fast and don't block on CPU-heavy
 image work. Consumes typed `{ jobId }` messages only — full payloads and
 secrets are never put on the Queue; the handler re-reads everything it
-needs from D1/storage by ID.
+needs from D1/storage by ID. The work itself is `@imageryx/processing-core`,
+shared with `apps/self-hosted`; this Worker is the Queue adapter around it.
 
 - **Phase 1:** `GET /health` plus a Cloudflare Queue consumer
   acknowledging one placeholder job shape.
@@ -488,6 +489,7 @@ delivery-route `/p/` marker ambiguity, caching policy, etc.).
 | `contracts`                          | Full domain Zod schemas + inferred types (projects, folders, assets, presets, variants, processing jobs, stats, providers), organized by domain, plus the Phase 1 `HealthCheckResponse` shape                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `image-core`                         | Provider-independent domain logic: filename/path normalization, MIME/signature validation, checksums, preset normalization + hashing, transformation validation, provider selection, job/variant state machines, **plus (Phase 3)** real per-format dimension inspection, HMAC signed tokens, constant-time comparison, the shared delivery-path/URL builder, simulated-variant SVG rendering, and placeholder generation                                                                                                                                                                                      |
 | `database`                           | Schema + migrations, repository classes (Phase 3 additions: bulk counts, folder subtree moves, tag CRUD, activity feeds; Phase 4A: ready-preset-slug lookup per asset; Self-host Phase A: `moveFolderWithDescendants` cascades to descendant assets, SQL-backed processing-job pagination), 4 cross-table persistence services, all written against a runtime-independent `DatabaseClient`; `/testing` subpath exposes real D1 (Miniflare) and SQLite test harnesses plus a shared D1/SQLite parity suite; `/node` subpath (Node-only) adds the `SqliteDatabaseClient` adapter and self-host migration tooling |
+| `processing-core`                    | The processing pipeline, independent of any runtime: atomic job claim, handlers, error classification, ack/retry decision, broker message contract, the `ProcessingJobDispatcher` boundary, and recovery of interrupted jobs. Used by `processing-worker`, `api-worker`'s inline mode and `apps/self-hosted`                                                                                                                                                                                                                                                                                                   |
 | `providers`                          | `StorageProvider`/`TransformationProvider` interfaces and implementations (local filesystem — Node-only, R2 — real, used by every Worker, mock transform — real, Cloudflare/Cloudinary parameter mapping) plus a validated-config provider registry; `/node` subpath adds the Node-only local storage provider                                                                                                                                                                                                                                                                                                 |
 | `sdk`                                | Real, tested, framework-independent Fetch client (`createImageryxClient`) — typed resource namespaces, typed errors, FormData upload, delivery-URL/snippet helpers, and (Phase 4A) support for a **relative** `baseUrl` resolved against the document origin, which the dashboard's same-origin proxy depends on; (Phase 4B) `ServiceInfoResponse`/`PreviewPresetResponse` types and corrected `variants()`/`activity()`/`AssetDetails.processingJobs` return types (previously `unknown[]`)                                                                                                                   |
 | `angular`                            | Real, tested standalone `<imgyx-image>` component — signal inputs/outputs, responsive preset support, no SDK or API-key dependency                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -538,31 +540,89 @@ against a runtime-independent `DatabaseClient` interface
   imported from the main barrel or reachable from a Worker bundle): backs
   `apps/self-hosted`, using Node's own built-in SQLite module rather than a
   native-binding package.
-- Both adapters run the exact same migration files
+- Both adapters run the same migration files
   (`packages/database/migrations/*.sql`) — D1 via `wrangler d1 migrations
 apply`, SQLite via `@imageryx/database/node`'s own migration runner (a
   self-managed `_imageryx_migrations` bookkeeping table, since D1's
-  `d1_migrations` table is wrangler-internal).
+  `d1_migrations` table is wrangler-internal). SQLite then also gets
+  `packages/database/migrations-self-hosted/*.sql`, for schema that must
+  not reach D1: currently one file, allowing `variants.provider = 'sharp'`.
 - A shared parity test suite (`describeRepositoryContract`, in
   `@imageryx/database/testing`) runs the same assertions against both
   backends, proving they behave identically for CRUD, uniqueness
   constraints, cascades, and JSON column mapping.
 
-See README.md's "Self-hosting" section for the exact current scope
-(project CRUD only, no upload/processing/storage yet) and context.md's
-"Self-host Phase A decisions and limitations" for the full detail.
+See context.md's "Self-host Phase A decisions and limitations" for the
+full detail.
+
+## Self-hosted processing (Encore Pub/Sub)
+
+The two runtimes share routes, services and the processing pipeline, and
+differ only in what is injected:
+
+| Boundary                                 | Cloudflare                    | Self-hosted Node          |
+| ---------------------------------------- | ----------------------------- | ------------------------- |
+| `DatabaseClient`                         | D1                            | SQLite (`node:sqlite`)    |
+| `StorageProvider`                        | R2                            | `LocalStorageProvider`    |
+| `TransformationProvider`                 | Cloudflare Images, Cloudinary | Sharp                     |
+| `ProcessingJobDispatcher`                | Queues                        | Encore Pub/Sub over NSQ   |
+| `ApiRuntime` (what routes see of all it) | `createCloudflareRuntime`     | `createSelfHostedRuntime` |
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant API as Hono routes (shared)
+  participant DB as SQLite
+  participant Encore as Encore Pub/Sub (NSQ)
+  participant Core as processing-core (shared)
+  participant Disk as Local storage
+  Client->>API: POST /v1/assets/:id/variants
+  API->>DB: insert variant + job (queued)
+  API->>Encore: publish { jobId }
+  API-->>Client: 202
+  Encore->>Core: deliver { jobId }
+  Core->>DB: claim (queued → processing, atomic)
+  Core->>Disk: read original
+  Core->>Core: Sharp resize + WebP
+  Core->>Disk: write variant
+  Core->>DB: variant ready, job completed
+  Core-->>Encore: ack (or throw → redeliver)
+```
+
+**Why Encore.** On Cloudflare, Queues get a job off the request path,
+redeliver it when it fails, and let work outlive the process that accepted
+it. A Node process has none of that. Encore's Cloud SDK v2 provides it as
+a library, with the broker chosen by a configuration file, so moving from
+NSQ to AWS SNS/SQS or GCP Pub/Sub changes that file and not the code. It
+is deliberately not used for anything else: HTTP stays Hono, and Encore
+does not own the database, storage or business logic. All Encore Pub/Sub
+code is `apps/self-hosted/src/encore/processing-jobs.ts`.
+
+**Who guarantees what.** NSQ is not a system of record here; SQLite is.
+
+| Concern                           | Encore Pub/Sub + NSQ                                                                                                         | Imageryx                                                                                                                                |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Delivery                          | At least once, so duplicates are normal                                                                                      | A single conditional `UPDATE` claims the job; one delivery wins, the others are acknowledged without doing anything                     |
+| Retry                             | Redelivers when the handler throws: 3 deliveries in all, after 90 s then 180 s, then drops the message; no dead-letter queue | Decides what is worth retrying (I/O errors yes, bad images no), counts attempts, records why in the job row                             |
+| Broker down when a job is created | `publish` rejects after about 5 s                                                                                            | The request still succeeds, the job stays `queued`, and a sweep every minute publishes it                                               |
+| Broker loses a queued message     | Queued messages are on disk; in-flight and deferred ones are not                                                             | A `queued` job with no sign of life for 15 minutes is published again                                                                   |
+| Process killed mid-job            | Redelivers once the connection drops                                                                                         | On startup, `processing` jobs go back to `queued`, counting the lost attempt, so an image that crashes the process cannot do so forever |
+| Concurrency                       | Hands over up to 100 messages; `maxConcurrency` is ignored on NSQ                                                            | `PROCESSING_CONCURRENCY` limits simultaneous transforms                                                                                 |
+| Shutdown                          | Stops intake and waits for running handlers on SIGTERM                                                                       | Closes the database afterwards                                                                                                          |
+
+The Encore column describes SDK 2.0.6 on its self-hosted NSQ transport. The
+`retryPolicy` in the subscription is honored by `encore run` and
+Encore-managed clouds, not there.
 
 ## Future self-hosted model
 
-**Runtime portability now exists** (see "Database execution boundary"
-above and README.md's "Self-hosting" section) — the shared backend runs on
-Node with SQLite as well as Cloudflare with D1. What "self-hosting" still
-means today beyond that, though, is cloning this repo and deploying it by
-hand — there's no packaged distribution yet. A complete self-hosted
-offering (ROADMAP.md's staged self-hosting plan) still needs: filesystem
-storage and real (Sharp-based) local image processing (Phase B),
-S3-compatible object storage (Phase C), and Docker packaging plus local
-auth and a real distribution flow (Phase D) — a setup flow that provisions
+The shared backend, including image processing, runs on Node as well as on
+Cloudflare (see the two sections above). What "self-hosting" still means
+beyond that is cloning this repo and starting it by hand. A complete
+offering (ROADMAP.md's staged plan) still needs the remaining
+transformations and output formats (rest of Phase B), S3-compatible object
+storage (Phase C), and authentication, the dashboard, Docker packaging and
+a real distribution flow (Phase D) — a setup flow that provisions
 resources rather than assuming this document is followed by hand, and a
 clean split between "this maintainer's own deployment" and "anyone's
 deployment" (the production `wrangler.jsonc` resource names/IDs would need

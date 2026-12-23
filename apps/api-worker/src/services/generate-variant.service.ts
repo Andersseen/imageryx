@@ -16,6 +16,7 @@ import {
   hashPreset,
   selectTransformationProvider,
   validatePresetSemantics,
+  type TransformationProviderCapabilities,
 } from "@imageryx/image-core";
 import {
   BUILTIN_CAPABILITIES,
@@ -40,6 +41,8 @@ export interface RequestVariantInput {
    * unless the caller explicitly asked for another one.
    */
   configuredProvider?: TransformationProviderName;
+  /** The providers this deployment can run. Defaults to the Workers set. */
+  capabilities?: readonly TransformationProviderCapabilities[];
 }
 
 export type RequestVariantOutcome =
@@ -48,7 +51,7 @@ export type RequestVariantOutcome =
   | { status: "failed"; variant: ImageVariant; processingJobId: string | null }
   | { status: "created"; variant: ImageVariant; processingJobId: string };
 
-const CAPABILITIES = [
+const WORKERS_CAPABILITIES = [
   MOCK_CAPABILITIES,
   CLOUDFLARE_CAPABILITIES,
   CLOUDINARY_CAPABILITIES,
@@ -122,7 +125,7 @@ export async function requestVariant(
     requiresPersistentOutput: input.persist,
     preferredProvider,
     externalProvidersEnabled,
-    capabilities: CAPABILITIES,
+    capabilities: input.capabilities ?? WORKERS_CAPABILITIES,
   });
 
   const variants = new VariantRepository(db);

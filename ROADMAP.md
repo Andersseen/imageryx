@@ -254,8 +254,8 @@ The first real personal deployment. Version target: `0.1.0`.
   ```text
   Self-hosting
 
-  A — Runtime portability + SQLite       ✅ (this PR)
-  B — Filesystem + Sharp + local jobs
+  A — Runtime portability + SQLite       ✅
+  B — Filesystem + Sharp + local jobs    ◐ (vertical slice done)
   C — S3-compatible storage
   D — Docker + auth + distribution
   ```
@@ -265,13 +265,26 @@ The first real personal deployment. Version target: `0.1.0`.
   `node:sqlite`), the same migrations apply to both, a shared D1/SQLite
   parity test suite proves equivalent behavior, and a minimal
   `apps/self-hosted` Node runtime boots real project CRUD through the same
-  route `api-worker` uses in production. Image storage, processing,
-  transformation, and self-host distribution are explicitly out of scope
-  for this stage — see README.md's "Self-hosting" section and context.md's
-  "Self-host Phase A decisions and limitations."
-  **B, C, D (not started):** local filesystem storage + real (Sharp-based)
-  image processing; S3-compatible object storage; Docker packaging, local
-  authentication, and a real setup/distribution flow.
+  route `api-worker` uses in production.
+
+  **B (in progress):** done — upload, background processing and delivery on
+  local disk with Sharp (resize + WebP), jobs delivered by Encore Pub/Sub
+  over NSQ, and recovery after a crash or broker outage, all through the
+  `@imageryx/processing-core` pipeline the Cloudflare Worker uses. Left:
+  - JPEG, PNG and AVIF output, and the `metadata`, `crop`, `rotate`, `flip`,
+    `blur`, `sharpen`, `grayscale` and `background` operations. Until then
+    the "Web Optimized" and "Download High" system presets are refused.
+  - Animated GIF/WebP input (only the first frame is used today).
+  - Signed downloads, `/v1/tags`, `/v1/stats` and `/v1/api-keys`.
+  - Republishing a job whose retry message the broker lost; it stays
+    visibly `failed` until retried through the API.
+
+  **C (not started):** S3-compatible object storage.
+
+  **D (not started):** authentication first, since nothing should be
+  exposed without it; then the dashboard against a self-hosted backend, a
+  Docker image, and a setup/distribution flow. What a container needs is
+  already known — see `apps/self-hosted/README.md`.
 
 ## Future
 

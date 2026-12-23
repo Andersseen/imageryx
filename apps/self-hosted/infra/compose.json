@@ -1,0 +1,20 @@
+{
+  "metadata": {
+    "app_id": "imageryx",
+    "env_name": "self-hosted",
+    "env_type": "production"
+  },
+  "hosted_services": ["imageryx"],
+  "pubsub": [
+    {
+      "type": "nsq",
+      "hosts": "nsqd:4150",
+      "topics": {
+        "processing-jobs": {
+          "name": "processing-jobs",
+          "subscriptions": { "process-job": { "name": "process-job" } }
+        }
+      }
+    }
+  ]
+}

@@ -31,6 +31,7 @@
     "@imageryx/contracts": "workspace:*",
     "@imageryx/database": "workspace:*",
     "@imageryx/image-core": "workspace:*",
+    "@imageryx/processing-core": "workspace:*",
     "@imageryx/processing-worker": "workspace:*",
     "@imageryx/providers": "workspace:*",
     "hono": "^4.12.32",

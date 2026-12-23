@@ -1,7 +1,16 @@
-import type { ProcessingJobInput, ProcessingJobResult } from "@imageryx/contracts";
+import type {
+  ProcessingJobInput,
+  ProcessingJobResult,
+} from "@imageryx/contracts";
 
-type InspectMetadataInput = Extract<ProcessingJobInput, { type: "inspect-metadata" }>;
-type InspectMetadataResult = Extract<ProcessingJobResult, { type: "inspect-metadata" }>;
+type InspectMetadataInput = Extract<
+  ProcessingJobInput,
+  { type: "inspect-metadata" }
+>;
+type InspectMetadataResult = Extract<
+  ProcessingJobResult,
+  { type: "inspect-metadata" }
+>;
 import { AssetActivityRepository, AssetRepository } from "@imageryx/database";
 import {
   approximateDominantColorFromChecksum,
@@ -11,9 +20,9 @@ import {
   inspectImageDimensions,
   StorageObjectNotFoundError,
 } from "@imageryx/image-core";
+import { readStorageBodyToBytes } from "@imageryx/providers";
 import type { ProcessingDeps } from "../deps";
 import { DeletedAssetError, MissingResourceError } from "../errors";
-import { streamToBytes } from "../stream";
 
 /**
  * Loads the stored original, parses dimensions/alpha from its header
@@ -43,7 +52,7 @@ export async function handleInspectMetadata(
       `no stored object exists for asset "${input.assetId}"`,
     );
   }
-  const bytes = await streamToBytes(object.body);
+  const bytes = await readStorageBodyToBytes(object.body);
 
   const dimensions = inspectImageDimensions(asset.mimeType, bytes);
   const aspectRatio = computeAspectRatio(dimensions.width, dimensions.height);

@@ -3,29 +3,37 @@
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Minimal Node + SQLite runtime proving the Imageryx backend architecture runs outside Cloudflare — not the complete self-hosted product yet (see ROADMAP.md's Self-hosting Phase A/B/C/D).",
+  "description": "Self-hosted Node runtime for Imageryx: the shared API and processing code on SQLite, local storage, Sharp and Encore Pub/Sub — not the complete self-hosted product yet (see ROADMAP.md's Self-hosting Phase A/B/C/D).",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc --noEmit",
-    "start": "tsx src/index.ts",
+    "start": "node --import tsx src/index.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e:encore": "vitest run --config vitest.e2e.config.ts"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.1",
+    "@encore.dev/sdk": "2.0.6",
     "@imageryx/api-worker": "workspace:*",
     "@imageryx/contracts": "workspace:*",
     "@imageryx/database": "workspace:*",
+    "@imageryx/delivery-worker": "workspace:*",
+    "@imageryx/processing-core": "workspace:*",
+    "@imageryx/providers": "workspace:*",
+    "@opentelemetry/api": "^1.9.0",
     "hono": "^4.12.32",
+    "tsx": "^4.23.1",
     "zod": "^4.3.6"
   },
   "devDependencies": {
+    "@hono/node-server": "^2.1.1",
     "@imageryx/eslint-config": "workspace:*",
+    "@imageryx/image-core": "workspace:*",
     "@imageryx/typescript-config": "workspace:*",
     "@types/node": "^22.9.4",
-    "tsx": "^4.23.1",
+    "sharp": "^0.35.2",
     "typescript": "^5.9.2",
     "vitest": "^4.1.10"
   }

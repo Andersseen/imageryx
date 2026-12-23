@@ -110,13 +110,14 @@ apps/
   api-worker/          Public API entry point (Hono)          → :8787
   delivery-worker/     Asset delivery edge (Hono)              → :8788
   processing-worker/   Queue consumer for transformation jobs  → :8789
-  self-hosted/         Minimal Node + SQLite runtime proof     → :8790
+  self-hosted/         Node runtime: SQLite, Sharp, Encore     → :8790
 
 packages/
   contracts/           Domain Zod schemas + inferred types, by domain
   database/            D1 schema/migrations/repositories (+ /testing subpath)
   image-core/          Provider-independent domain logic (validation, hashing,
                        metadata inspection, signed tokens, simulated rendering)
+  processing-core/     Runtime-independent processing pipeline (jobs, retry, recovery)
   providers/           Storage + transformation provider implementations (+ /node subpath)
   sdk/                 Framework-agnostic, typed API client (@imageryx/sdk)
   angular/             Real <imgyx-image> standalone Angular component
@@ -171,7 +172,7 @@ pnpm check:full       # check, then test:integration, test:e2e, test:a11y, test:
                       # test:self-hosted — strictly sequential (slow, complete gate)
 ```
 
-Self-hosted (Node + SQLite) runtime commands — see "Self-hosting" below:
+Self-hosted runtime commands — see "Self-hosting" below:
 
 ```bash
 pnpm db:migrate:self-hosted   # applies migrations to .local/self-hosted/imageryx.db
@@ -181,6 +182,8 @@ pnpm dev:self-hosted          # tsx --watch, port 8790
 pnpm build:self-hosted        # typecheck the runtime (no bundling step in this phase)
 pnpm start:self-hosted        # runs the runtime once (no --watch)
 pnpm test:self-hosted         # boots the real runtime over real HTTP, no database mocks
+pnpm broker:self-hosted       # starts the NSQ broker (Docker); broker:self-hosted:stop stops it
+pnpm test:self-hosted:e2e     # real Encore Pub/Sub + NSQ + Sharp (needs Docker and the Encore CLI)
 ```
 
 `pnpm check` is the fast gate: lint + typecheck + test + build, fanned out
@@ -608,47 +611,36 @@ on the SDK itself rather than the dashboard UI.
 
 ## Self-hosting
 
-**Self-host runtime foundation is now available: the shared backend can run
-on Node with SQLite. Image storage, processing, transformations and
-self-host distribution are still implemented in later milestones.** This is
-not the complete self-hosted product — it proves the architecture, using
-the same `DatabaseClient` abstraction, the same migrations, and the real
-`/v1/projects` route `api-worker` uses in production, now running against
-`node:sqlite` instead of D1.
+**The shared backend runs on a single Node process, with real image
+processing: upload an image, have it resized and converted to WebP in the
+background, and fetch the result.** It is not the complete self-hosted
+product: there is no authentication, and the dashboard and packaging are
+later milestones. Do not expose it to a network.
 
 ```text
-                     Imageryx domain
-                           │
-                     repositories
-                           │
-                  DatabaseClient
-                    ┌─────┴─────┐
-                    │           │
-                   D1        SQLite
-                    │           │
-               Cloudflare      Node
+                       Imageryx routes and processing-core
+                                      │
+          database      storage       │ transformation     job dispatch
+Cloudflare   D1            R2         │ Images/Cloudinary  Queues
+Node         SQLite        local disk │ Sharp              Encore Pub/Sub → NSQ
 ```
+
+You need Docker for the broker, and the
+[Encore CLI](https://encore.dev/docs) at the same version as the SDK, which
+supplies its native runtime. No Encore account is involved.
 
 ```bash
+curl -fsSL https://encore.dev/install.sh | bash -s -- 2.0.6   # then add ~/.encore/bin to PATH
+pnpm broker:self-hosted
 pnpm db:migrate:self-hosted
 pnpm dev:self-hosted    # http://localhost:8790
-curl http://localhost:8790/health
-curl http://localhost:8790/health/ready
-curl -X POST http://localhost:8790/v1/projects -H 'content-type: application/json' \
-  -d '{"name":"Local","slug":"local"}'
 ```
 
-`DATABASE_PATH` defaults to `.local/self-hosted/imageryx.db` (repo-root
-relative; git-ignored) for local development — a real self-host deployment
-sets an absolute path instead (e.g. `DATABASE_PATH=/data/imageryx.db`).
-`node:sqlite` (Node's own built-in SQLite module, not a native-binding
-package like `better-sqlite3`) needs no separate install step and no native
-compilation. See [ARCHITECTURE.md](ARCHITECTURE.md) for the full portability
-model and context.md's "Self-host Phase A" section for exact limitations —
-in short: only project CRUD is mounted (no asset upload, processing, or
-storage — those need the filesystem/Sharp/local-job-runner work in the next
-self-host milestone), and the runtime is deliberately unauthenticated in
-this phase.
+[apps/self-hosted/README.md](apps/self-hosted/README.md) walks through an
+upload with `curl`, and covers configuration, delivery guarantees, running
+it in a container, and what is unsupported.
+[ARCHITECTURE.md](ARCHITECTURE.md#self-hosted-processing-encore-pubsub)
+explains why Encore is there and what it does.
 
 ## Diagnostic endpoints
 
@@ -760,11 +752,10 @@ incomplete combination fails fast rather than at first use:
   selector with a documented root-cause writeup, not fixed — see the
   comment above `KNOWN_COLOR_CONTRAST_EXCLUSIONS` in
   `apps/dashboard/e2e/accessibility.spec.ts`.
-- Self-hosting (see "Self-hosting" above) is runtime portability only —
-  `apps/self-hosted` mounts real project CRUD against real SQLite, nothing
-  more. No self-hosted upload, image processing, filesystem storage, local
-  auth, or distribution packaging yet; see ROADMAP.md's staged
-  self-hosting plan (A/B/C/D) for what's next.
+- Self-hosting (see "Self-hosting" above) runs upload → processing →
+  delivery locally, but only resizing and WebP output, without any
+  authentication, dashboard integration or distribution packaging; see
+  ROADMAP.md's staged self-hosting plan (A/B/C/D) for what's next.
 
 See context.md's "Phase 3 decisions and limitations", "Phase 4A decisions
 and limitations", and "Phase 4B decisions and limitations" sections for the

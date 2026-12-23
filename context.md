@@ -442,12 +442,11 @@ decides how a job gets run after being persisted:
   the HTTP response, but no real Queue message is ever sent. Exists for
   environments where local multi-worker Queue delivery isn't available.
 
-Both modes call into `@imageryx/processing-worker`'s exported `./jobs` and
-`./jobs/deps` subpaths (see `apps/processing-worker/package.json`'s
-`exports` field) — api-worker depends on the `processing-worker` app
-package directly (a real, if slightly unusual, pnpm workspace pattern) so
-there is exactly one implementation of "run a processing job," never a
-second copy for the inline-local path. `buildProcessingDeps` takes an
+Both modes call into `@imageryx/processing-core`, so there is exactly one
+implementation of "run a processing job," never a second copy for the
+inline-local path. api-worker additionally depends on the
+`processing-worker` app package for its `./jobs/deps` subpath (a real, if
+slightly unusual, pnpm workspace pattern). `buildProcessingDeps` takes an
 explicit `ProcessingEnvBindings` interface, not the ambient `Env` global —
 each Worker's own generated `Env` (from its own `worker-configuration.d.ts`)
 is a separate ambient declaration only visible within that Worker's own
@@ -807,7 +806,7 @@ plain Node (`vitest.integration.config.ts`, **not**
 (`@imageryx/database/testing`'s existing ephemeral harness) and a second,
 independent ephemeral Miniflare R2 bucket. It calls the same production
 functions the three Workers' HTTP/Queue entry points call —
-`uploadAsset`, `runJobUntilSettled` (`@imageryx/processing-worker/jobs`),
+`uploadAsset`, `runJobUntilSettled` (`@imageryx/processing-core`),
 `requestVariant`, `resolveDelivery` and `resolveSignedDownload`
 (exported from new `@imageryx/delivery-worker` subpaths:
 `./resolve-delivery`, `./signed-download`) — directly, rather than
@@ -830,7 +829,7 @@ just `.mjs` — `tooling/scripts` gained a `tsconfig.json` and a
 `typecheck` script) connects to the same shared `--persist-to` D1 + R2
 state as `wrangler dev`/the seed script, finds every `queued`
 `processing_jobs` row across all projects, and runs each through
-`processJob` (`@imageryx/processing-worker/jobs`) — the same function
+`processJob` (`@imageryx/processing-core`) — the same function
 everything else in this phase uses. Useful for draining jobs without a
 live Queue consumer running. Verified against live local state (reports
 "No queued processing jobs found" correctly when nothing is pending).
@@ -1737,18 +1736,13 @@ of scope for this phase (ROADMAP.md), and reusing `requireApiKey` would
 need a real decision about where self-host credentials live, which
 belongs with a later self-host milestone, not a proof-of-architecture app.
 
-**Known gap, deliberately not fixed**: `projects.ts`'s `DELETE
-/v1/projects/:id?cascade=true` branch calls `getStorageProvider(c.env)` for
-storage cleanup — on the self-hosted runtime, `c.env` is `undefined`
-(`@hono/node-server` never populates it), so this specific branch throws
-and returns a generic 500 (caught by the shared `errorHandler`, not a
-process crash) instead of a clean capability/unavailable response. Not
-worth special-casing shared route logic for: `cascade=true` isn't in this
-phase's required endpoint list, storage-provider portability is
-explicitly Phase B's job, and Hono's own error handling already prevents
-this from being worse than an ugly 500.
+**Closed since:** `DELETE /v1/projects/:id?cascade=true` used to return a
+500 here, because it read storage from `c.env`. Routes now get storage
+from the injected `ApiRuntime` (see the Phase B section below).
 
 ### Portability limitations still open after Phase A
+
+Historical: Phase B below lifts the first two.
 
 - No self-hosted upload, image processing, or filesystem/S3 storage — only
   `assets`/`folders`/`presets`/`processing_jobs`/etc. repositories are
@@ -1765,3 +1759,84 @@ this from being worse than an ugly 500.
 - Multi-process self-host deployment (more than one Node process sharing
   one SQLite file) is unverified and not recommended — see the
   concurrency note above.
+
+## Self-host Phase B decisions and limitations
+
+Read this before touching `packages/processing-core`,
+`apps/self-hosted`, or anything exported from a Worker's `portable.ts`.
+ARCHITECTURE.md's "Self-hosted processing" has the overview and the table
+of who guarantees what; this section is the reasoning behind it.
+
+### Routes get everything through `ApiRuntime`
+
+Phase A injected only the database. `apps/api-worker/src/lib/runtime.ts`
+adds the rest (storage, dispatch, limits, URLs, provider capabilities) as
+one object on Hono context. The `/v1` routes that `portable.ts` exports must
+use `c.get("runtime")`, never `c.env` or `c.executionCtx`.
+`storage` is a getter in the Cloudflare implementation on purpose: building
+it eagerly would make a storage misconfiguration fail routes that never
+store anything.
+
+`transformationCapabilities` exists so that the self-hosted runtime does not
+offer `mock`. A preset Sharp cannot handle is refused with 422 instead of
+producing a simulated image.
+
+### Changes that also affect Cloudflare
+
+- Claiming a job is now one conditional `UPDATE`
+  (`ProcessingJobRepository.claim`). Before, two concurrent deliveries could
+  both read `queued` and both run.
+- A `cancelled` job whose message is still in the queue is skipped. Before,
+  it ran anyway.
+- Failing to read the original (rather than not finding it) now marks the
+  variant `failed` as well as the job, until the retry.
+
+`recoverJobs` is not wired up on Cloudflare: a Worker killed mid-job still
+leaves the job `processing`, as before.
+
+### The self-hosted-only migration
+
+`variants.provider` has a CHECK constraint, and CI applies everything in
+`packages/database/migrations/` to production D1. Allowing `sharp` there
+would change the production schema for a value no Worker can produce, so it
+lives in `migrations-self-hosted/` and is applied after the shared files.
+
+**A future shared migration that rebuilds `variants` will conflict with
+this** on databases that already have it: the rebuilt table rejects `sharp`
+again, so copying existing rows fails and the migration rolls back. Whoever
+writes one has to plan a self-hosted path for it.
+
+### Encore Cloud SDK v2 (2.0.6): what is not obvious
+
+- The npm package has no native runtime. It is found through
+  `ENCORE_RUNTIME_LIB`, `ENCORE_BIN`, or `encore` on `PATH`. SDK and CLI
+  versions are pinned together, here and in CI.
+- Configuration is read while the SDK is being imported, hence
+  `bootstrap-env.ts` as the first import of `index.ts`.
+- Encore parses `Topic`/`Subscription` declarations statically: module
+  level, literal options, and no shorthand or method syntax for `handler`.
+- On self-hosted NSQ, `retryPolicy`, `ackDeadline` and `maxConcurrency` are
+  ignored: 3 deliveries, 90 s × attempt apart, 100 at a time. That is why
+  `PROCESSING_MAX_ATTEMPTS` cannot exceed 3 and why there is a limiter.
+  Source: `crates/encore_runtimecfg/src/infracfg.rs` and
+  `crates/encore_sdk_core/src/pubsub/nsq/sub.rs` at tag `v2.0.6`.
+- `hosts` in the infra config must be a literal, so there is one file per
+  environment (`infra/local.json`, `infra/compose.json`).
+- The runtime needs glibc 2.38 or newer: Debian 12 images fail to load it,
+  Debian 13 works.
+- **Without CA certificates in the image, subscriptions die silently.** The
+  native runtime panics on a background thread ("No CA certificates were
+  loaded from the system") while the API keeps answering, so jobs just stay
+  `queued`. `-slim` images need `ca-certificates`.
+- `encore build docker` cannot build this app: it runs `npm install`, which
+  rejects pnpm's `workspace:` dependencies (`EUNSUPPORTEDPROTOCOL`).
+
+### Limitations
+
+- One process per database. Startup recovery assumes that whatever is
+  `processing` belonged to the previous process.
+- If the broker loses the message carrying a retry (nsqd killed while the
+  message waits out its 90 s), the job stays `failed`. Failed jobs are not
+  republished automatically, because a job that failed for good looks the
+  same. `POST /v1/processing-jobs/:id/retry` runs it again.
+- No authentication, so `HOST` defaults to loopback.

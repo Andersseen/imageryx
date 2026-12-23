@@ -1,5 +1,6 @@
 import {
   createStorageProvider,
+  createTransformationProvider,
   parseProviderConfig,
 } from "@imageryx/providers";
 import type {
@@ -8,7 +9,7 @@ import type {
   R2Bucket,
 } from "@cloudflare/workers-types";
 import { createD1DatabaseClient } from "@imageryx/database";
-import type { ProcessingDeps } from "../jobs/deps";
+import type { ProcessingDeps } from "@imageryx/processing-core";
 
 /**
  * Explicit structural type instead of the ambient `Env` global: this
@@ -47,7 +48,10 @@ export function buildProcessingDeps(
     db: createD1DatabaseClient(env.DB),
     storage: createStorageProvider({ config, r2Bucket: env.ASSET_STORAGE }),
     maxAttempts: Number(env.PROCESSING_MAX_ATTEMPTS),
-    cloudinary: config.cloudinary,
-    images: env.IMAGES ?? null,
+    createTransformationProvider: (name) =>
+      createTransformationProvider(name, {
+        cloudinary: config.cloudinary,
+        images: env.IMAGES ?? null,
+      }),
   };
 }

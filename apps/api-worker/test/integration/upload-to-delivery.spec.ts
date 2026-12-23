@@ -7,9 +7,13 @@ import {
   ProjectRepository,
   VariantRepository,
 } from "@imageryx/database";
+import type { TransformationProviderName } from "@imageryx/contracts";
 import { createSignedToken } from "@imageryx/image-core";
-import { R2StorageProvider } from "@imageryx/providers";
-import { runJobUntilSettled } from "@imageryx/processing-worker/jobs";
+import {
+  createTransformationProvider,
+  R2StorageProvider,
+} from "@imageryx/providers";
+import { runJobUntilSettled } from "@imageryx/processing-core";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -133,8 +137,8 @@ describeIfEnabled(
         db: env.db,
         storage,
         maxAttempts: 3,
-        cloudinary: creds,
-        images: null,
+        createTransformationProvider: (name: TransformationProviderName) =>
+          createTransformationProvider(name, { cloudinary: creds }),
       };
 
       // 1-3: seed a project and a folder through the real repositories.
@@ -316,8 +320,7 @@ describe("backend integration: upload -> builtin SVG optimization -> delivery", 
       db: env.db,
       storage,
       maxAttempts: 3,
-      cloudinary: null,
-      images: null,
+      createTransformationProvider,
     };
 
     const project = await new ProjectRepository(env.db).create({

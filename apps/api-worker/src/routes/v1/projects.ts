@@ -14,7 +14,6 @@ import {
 } from "@imageryx/database";
 import { Hono } from "hono";
 import type { AppVariables } from "../../lib/app-variables";
-import { getStorageProvider, type ApiWorkerEnvBindings } from "../../lib/env";
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import { logActivity } from "../../lib/log-activity";
 import { buildPaginatedResponse } from "../../lib/pagination";
@@ -22,10 +21,7 @@ import { slugify } from "../../lib/slugify";
 import { foldersForProjectRoute } from "./folders";
 import { tagsForProjectRoute } from "./tags";
 
-export const projectsRoute = new Hono<{
-  Bindings: ApiWorkerEnvBindings;
-  Variables: AppVariables;
-}>();
+export const projectsRoute = new Hono<{ Variables: AppVariables }>();
 
 export interface ProjectSummary extends Project {
   assetCount: number;
@@ -201,9 +197,9 @@ projectsRoute.delete("/:projectId", async (c) => {
       sortField: "createdAt",
       sortDirection: "asc",
     });
-    const storage = getStorageProvider(c.env);
+    const storage = c.get("runtime").storage;
     const keys = allAssets.map((asset) => asset.storageKey);
-    c.executionCtx.waitUntil(
+    c.get("runtime").waitUntil(
       Promise.allSettled(keys.map((key) => storage.delete(key))).then(
         (results) => {
           const failed = results.filter(

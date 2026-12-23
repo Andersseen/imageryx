@@ -30,10 +30,7 @@ import { logActivity } from "../../lib/log-activity";
 import { slugify } from "../../lib/slugify";
 import type { AppVariables } from "../../lib/app-variables";
 
-export const presetsRoute = new Hono<{
-  Bindings: Env;
-  Variables: AppVariables;
-}>();
+export const presetsRoute = new Hono<{ Variables: AppVariables }>();
 
 presetsRoute.get("/", async (c) => {
   const projectId = c.req.query("projectId");

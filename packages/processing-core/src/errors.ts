@@ -17,7 +17,7 @@ export interface ClassifiedProcessingError {
 }
 
 /**
- * Every domain error this Worker can throw is validation-shaped or
+ * Every domain error a job can throw is validation-shaped or
  * permanent by construction (bad preset, unsupported operation, missing
  * storage object, a provider that's never implemented real network calls
  * in this phase) — none represent a transient condition, so they are
@@ -25,20 +25,31 @@ export interface ClassifiedProcessingError {
  * hiccup, an unexpected bug) is assumed transient and retried, per
  * context.md's retry/no-retry table.
  */
-export function classifyProcessingError(error: unknown): ClassifiedProcessingError {
+export function classifyProcessingError(
+  error: unknown,
+): ClassifiedProcessingError {
   if (error instanceof MissingResourceError) {
-    return { code: "missing_resource", message: error.message, retryable: false };
+    return {
+      code: "missing_resource",
+      message: error.message,
+      retryable: false,
+    };
   }
   if (error instanceof DeletedAssetError) {
     return { code: "deleted_asset", message: error.message, retryable: false };
   }
   if (error instanceof UnsupportedJobTypeError) {
-    return { code: "unsupported_job_type", message: error.message, retryable: false };
+    return {
+      code: "unsupported_job_type",
+      message: error.message,
+      retryable: false,
+    };
   }
   if (error instanceof MockTransformationFailureError) {
     return {
       code: "simulated_transformation_failure",
-      message: "The mock transformation provider simulated a failure for this asset.",
+      message:
+        "The mock transformation provider simulated a failure for this asset.",
       retryable: false,
     };
   }

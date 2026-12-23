@@ -1,0 +1,22 @@
+# The broker for the self-hosted runtime: `pnpm self-hosted:broker`.
+#
+# `--mem-queue-size=0` writes every queued message to the volume instead of
+# keeping it in memory. Messages in flight or waiting for a retry are still
+# only in memory between clean shutdowns; SQLite is the source of truth and
+# the runtime republishes whatever goes missing.
+name: imageryx-self-hosted
+
+services:
+  nsqd:
+    image: nsqio/nsq:v1.3.0
+    command: ["/nsqd", "--data-path=/data", "--mem-queue-size=0"]
+    restart: unless-stopped
+    ports:
+      # Loopback only: nsqd has no authentication.
+      - "127.0.0.1:4150:4150"
+      - "127.0.0.1:4151:4151"
+    volumes:
+      - nsq-data:/data
+
+volumes:
+  nsq-data:

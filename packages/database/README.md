@@ -44,7 +44,11 @@ Repositories/services are now written against a `DatabaseClient` interface
   Node-only — `node:sqlite`, never reachable from a Worker bundle) —
   backs `apps/self-hosted`.
 
-Both run the same `migrations/*.sql` files. `src/testing/` now exposes
+Both run the same `migrations/*.sql` files. A self-hosted database then also
+gets `migrations-self-hosted/*.sql`; anything in `migrations/` is applied to
+production D1 by CI, so a change only self-hosting needs belongs there
+instead. A shared migration that rebuilds `variants` conflicts with this one; see
+context.md's "The self-hosted-only migration". `src/testing/` now exposes
 `createSqliteTestDatabase()` alongside the existing D1 harness, and
 `describeRepositoryContract()` (`src/testing/repository-contract.ts`) runs
 one shared assertion suite against both — see
