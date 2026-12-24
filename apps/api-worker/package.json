@@ -46,7 +46,7 @@
     "@imageryx/typescript-config": "workspace:*",
     "@vitest/coverage-istanbul": "^5.0.5",
     "miniflare": "^4.20260722.1",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "vite": "^8.2.2",
     "vitest": "^5.0.5",
     "wrangler": "^4.151.2"
