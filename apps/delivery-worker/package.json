@@ -42,7 +42,7 @@
     "@imageryx/database": "workspace:*",
     "@imageryx/image-core": "workspace:*",
     "@imageryx/providers": "workspace:*",
-    "hono": "^4.13.14"
+    "hono": "^5.0.6"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.13.2",

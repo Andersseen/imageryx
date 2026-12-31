@@ -34,7 +34,7 @@
     "@imageryx/processing-core": "workspace:*",
     "@imageryx/processing-worker": "workspace:*",
     "@imageryx/providers": "workspace:*",
-    "hono": "^4.13.14",
+    "hono": "^5.0.6",
     "zod": "^4.3.6"
   },
   "devDependencies": {
