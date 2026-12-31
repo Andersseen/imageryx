@@ -28,7 +28,7 @@
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@hono/node-server": "^2.1.5",
+    "@hono/node-server": "^2.2.0",
     "@imageryx/eslint-config": "workspace:*",
     "@imageryx/image-core": "workspace:*",
     "@imageryx/typescript-config": "workspace:*",
